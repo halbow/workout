@@ -659,6 +659,12 @@ button {
   margin-top: 1rem;
 }
 
+.waiting {
+  width: 100%;
+  margin: 0;
+  text-align: center;
+}
+
 .done {
   width: 100%;
   text-align: center;

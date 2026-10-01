@@ -14,7 +14,7 @@ import { realClock, type Clock } from './clock'
 
 const log = logger.scope('runner')
 
-export type RunnerState = 'idle' | 'running' | 'paused' | 'finished' | 'stopped'
+export type RunnerState = 'idle' | 'waiting' | 'running' | 'paused' | 'finished' | 'stopped'
 
 export interface RunnerSnapshot {
   state: RunnerState
@@ -120,8 +120,16 @@ export class WorkoutRunner {
   getSnapshot = (): RunnerSnapshot => this.snapshot
 
   start() {
-    if (this.state !== 'idle') return
+    if (this.state !== 'idle' && this.state !== 'waiting') return
     this.run()
+  }
+
+  /** Starts on the first trainer reading that shows the rider pedalling, so the clock doesn't run while they get on. */
+  startWhenPedalling() {
+    if (this.state !== 'idle') return
+    log.info('waiting for pedalling')
+    this.state = 'waiting'
+    this.publish()
   }
 
   pause() {
@@ -135,6 +143,12 @@ export class WorkoutRunner {
   }
 
   stop() {
+    if (this.state === 'waiting') {
+      log.info('start cancelled')
+      this.state = 'idle'
+      this.publish()
+      return
+    }
     if (this.state !== 'running' && this.state !== 'paused') return
     this.end('stopped')
   }
@@ -224,7 +238,8 @@ export class WorkoutRunner {
   private onTrainerEvent = (event: TrainerEvent) => {
     if (event.type === 'data') {
       this.live = event.data
-      this.publish()
+      if (this.state === 'waiting' && isPedalling(event.data)) this.run()
+      else this.publish()
     } else if (
       event.type === 'status' &&
       (event.status === 'disconnected' || event.status === 'error') &&
@@ -266,4 +281,8 @@ export class WorkoutRunner {
       live: this.heartRate ? { ...this.live, heartRate: this.heartRate.current() } : this.live,
     }
   }
+}
+
+function isPedalling(data: TrainerData) {
+  return (data.cadence ?? 0) > 0 || (data.power ?? 0) > 0
 }

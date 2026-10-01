@@ -32,7 +32,7 @@ function RideView({ runner, workout, ftp, onExit }: Props & { runner: WorkoutRun
   const { session, status, ready } = useTrainer()
   const hrm = useHeartRateMonitor()
   const active = s.state === 'running' || s.state === 'paused'
-  useWakeLock(s.state === 'running')
+  useWakeLock(s.state === 'running' || s.state === 'waiting')
 
   // Warn before closing the tab mid-ride.
   useEffect(() => {
@@ -58,7 +58,7 @@ function RideView({ runner, workout, ftp, onExit }: Props & { runner: WorkoutRun
       trainer: session.trainer.name,
       heartRateMonitor: hrm.status === 'connected' ? hrm.session.monitor.name : undefined,
     })
-    runner.start()
+    runner.startWhenPedalling()
   }
 
   const exit = () => {
@@ -154,6 +154,17 @@ function RideView({ runner, workout, ftp, onExit }: Props & { runner: WorkoutRun
           <button className="btn btn-primary btn-large" disabled={!ready} onClick={start}>
             Start
           </button>
+        )}
+        {s.state === 'waiting' && (
+          <>
+            <p className="waiting">Start pedalling to begin.</p>
+            <button className="btn btn-primary btn-large" onClick={() => runner.start()}>
+              Start now
+            </button>
+            <button className="btn btn-secondary btn-large" onClick={() => runner.stop()}>
+              Cancel
+            </button>
+          </>
         )}
         {s.state === 'running' && (
           <button className="btn btn-secondary btn-large" onClick={() => runner.pause()}>

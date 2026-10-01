@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { HeartRateHub } from '../../heart-rate'
 import { MockTrainer } from '../../trainer/mock-trainer'
+import type { TrainerData, TrainerEvent } from '../../trainer/types'
 import type { Workout } from '../../workout'
 import { FakeClock } from '../clock'
 import { WorkoutRunner } from '../workout-runner'
@@ -202,5 +203,57 @@ describe('WorkoutRunner', () => {
     detachHr()
     heartRate.push('sensor', { bpm: 150, timestamp: Date.now() })
     expect(withHr.getSnapshot().live.heartRate).toBe(142)
+  })
+
+  describe('waiting for pedalling', () => {
+    let emit: (data: Omit<TrainerData, 'timestamp'>) => void
+    let waiting: WorkoutRunner
+    let detachWaiting: () => void
+
+    beforeEach(() => {
+      let listener: (e: TrainerEvent) => void = () => {}
+      vi.spyOn(trainer, 'subscribe').mockImplementation((l) => {
+        listener = l
+        return () => {}
+      })
+      emit = (data) => listener({ type: 'data', data: { ...data, timestamp: Date.now() } })
+      waiting = new WorkoutRunner({ workout, trainer, ftp: FTP, clock })
+      detachWaiting = waiting.attach()
+    })
+
+    afterEach(() => detachWaiting())
+
+    it('holds the clock and the target until the rider pedals', () => {
+      waiting.startWhenPedalling()
+      expect(waiting.getSnapshot().state).toBe('waiting')
+      clock.advance(5_000)
+      emit({ power: 0, cadence: 0 })
+      expect(waiting.getSnapshot()).toMatchObject({ state: 'waiting', elapsed: 0 })
+      expect(targets()).toEqual([])
+
+      emit({ power: 0, cadence: 40 })
+      expect(waiting.getSnapshot()).toMatchObject({ state: 'running', elapsed: 0 })
+      expect(targets()).toEqual([100])
+      clock.advance(1_000)
+      expect(waiting.getSnapshot().elapsed).toBe(1)
+    })
+
+    it('starts on power alone when the trainer reports no cadence', () => {
+      waiting.startWhenPedalling()
+      emit({ power: 80 })
+      expect(waiting.getSnapshot().state).toBe('running')
+    })
+
+    it('can be started right away or cancelled', () => {
+      waiting.startWhenPedalling()
+      waiting.stop()
+      expect(waiting.getSnapshot().state).toBe('idle')
+      emit({ cadence: 90 })
+      expect(waiting.getSnapshot().state).toBe('idle')
+
+      waiting.startWhenPedalling()
+      waiting.start()
+      expect(waiting.getSnapshot().state).toBe('running')
+    })
   })
 })
