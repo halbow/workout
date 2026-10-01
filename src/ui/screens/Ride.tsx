@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react'
 import { log } from '../../logging'
 import { WorkoutRunner } from '../../runner'
 import { logRecorder } from '../../storage/logs'
+import { MockTrainer } from '../../trainer/mock-trainer'
 import { formatDuration, type Workout } from '../../workout'
 import { BigMetric } from '../components/BigMetric'
 import { PowerProfileChart } from '../components/PowerProfileChart'
+import { SimulatedRider } from '../components/SimulatedRider'
 import { useHeartRateMonitor } from '../hooks/useHeartRateMonitor'
 import { useRunner } from '../hooks/useRunner'
 import { useTrainer } from '../hooks/useTrainer'
@@ -148,6 +150,14 @@ function RideView({ runner, workout, ftp, onExit }: Props & { runner: WorkoutRun
         currentIndex={s.segmentIndex}
         height={100}
       />
+
+      {session.trainer instanceof MockTrainer && (
+        <SimulatedRider
+          trainer={session.trainer}
+          targetPower={s.targetPower}
+          max={Math.ceil(Math.max(400, ftp * 2) / 50) * 50}
+        />
+      )}
 
       <div className="controls">
         {s.state === 'idle' && (

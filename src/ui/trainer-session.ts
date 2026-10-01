@@ -87,5 +87,6 @@ export class TrainerSession {
 }
 
 function createTrainer(simulated: boolean): Trainer {
-  return simulated ? new MockTrainer() : new FtmsTrainer()
+  // The simulated rider starts still; the ride screen has a control to pedal.
+  return simulated ? new MockTrainer({ riderPower: 0 }) : new FtmsTrainer()
 }
