@@ -336,15 +336,6 @@ button {
   color: var(--text);
 }
 
-.dropzone input {
-  display: none;
-}
-
-.library.dragging .dropzone {
-  border-color: var(--primary);
-  background: rgb(61 139 253 / 0.08);
-}
-
 .messages {
   list-style: none;
   padding: 0;
@@ -677,19 +668,8 @@ button {
   width: 100%;
 }
 
-.add-row {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 0.75rem;
-}
-
-@media (min-width: 640px) {
-  .add-row {
-    grid-template-columns: 1fr 1fr;
-  }
-}
-
 .dropzone.create {
+  width: 100%;
   background: none;
   font: inherit;
 }

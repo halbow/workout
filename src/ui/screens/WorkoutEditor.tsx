@@ -1,4 +1,4 @@
-import { useState, type DragEvent } from 'react'
+import { useRef, useState, type DragEvent } from 'react'
 import {
   blockDuration,
   blockErrors,
@@ -9,6 +9,7 @@ import {
   LIMITS,
   maxDuration,
   moveItem,
+  parseZwoDocument,
   type Block,
   type BlockKind,
   type ZwoDocument,
@@ -27,6 +28,14 @@ interface Item {
   id: string
   block: Block
 }
+
+interface ImportMessage {
+  kind: 'error' | 'warn' | 'ok'
+  text: string
+}
+
+const toItems = (blocks: Block[]): Item[] =>
+  blocks.map((block) => ({ id: crypto.randomUUID(), block }))
 
 const PALETTE: { kind: BlockKind; label: string }[] = [
   { kind: 'warmup', label: 'Warmup' },
@@ -51,21 +60,25 @@ const INDEX_MIME = 'application/x-block-index'
 
 export function WorkoutEditor({ initial, onSave, onBack }: Props) {
   const [name, setName] = useState(initial?.name ?? '')
-  const [items, setItems] = useState<Item[]>(() =>
-    (initial?.blocks ?? []).map((block) => ({ id: crypto.randomUUID(), block })),
-  )
+  // Metadata and text events kept from the edited or imported file.
+  const [source, setSource] = useState(initial)
+  const [items, setItems] = useState<Item[]>(() => toItems(initial?.blocks ?? []))
   const [dropIndex, setDropIndex] = useState<number>()
   const [saving, setSaving] = useState(false)
+  const [importMessages, setImportMessages] = useState<ImportMessage[]>([])
+  const fileInput = useRef<HTMLInputElement>(null)
 
   const blocks = items.map((i) => i.block)
   const full = items.length >= LIMITS.blocks
   const tooMany = items.length > LIMITS.blocks
   const valid = items.length > 0 && !tooMany && blocks.every((b) => blockErrors(b).length === 0)
-  const textEvents = initial?.textEvents ?? []
+  // Importing replaces the whole workout, so it is only offered while a new workout is empty.
+  const canImport = !initial && items.length === 0
+  const textEvents = source?.textEvents ?? []
   const doc: ZwoDocument = {
     name: name.trim() || 'Untitled workout',
-    author: initial?.author,
-    description: initial?.description,
+    author: source?.author,
+    description: source?.description,
     blocks,
     textEvents,
   }
@@ -85,7 +98,11 @@ export function WorkoutEditor({ initial, onSave, onBack }: Props) {
 
   const onDragOver = (e: DragEvent, index: number) => {
     const types = e.dataTransfer.types
-    if (!(types.includes(KIND_MIME) && !full) && !types.includes(INDEX_MIME)) return
+    const accepted =
+      (types.includes(KIND_MIME) && !full) ||
+      types.includes(INDEX_MIME) ||
+      (types.includes('Files') && canImport)
+    if (!accepted) return
     e.preventDefault()
     e.stopPropagation()
     setDropIndex(index)
@@ -97,11 +114,33 @@ export function WorkoutEditor({ initial, onSave, onBack }: Props) {
     setDropIndex(undefined)
     const kind = e.dataTransfer.getData(KIND_MIME) as BlockKind
     const from = e.dataTransfer.getData(INDEX_MIME)
-    if (kind) insert(kind, index)
+    const file = e.dataTransfer.files[0]
+    if (file && canImport) void importFile(file)
+    else if (kind) insert(kind, index)
     else if (from !== '') {
       const fromIndex = Number(from)
       // Removing the dragged item first shifts later indexes down by one.
       move(fromIndex, index > fromIndex ? index - 1 : index)
+    }
+  }
+
+  const importFile = async (file: File) => {
+    const warnings: string[] = []
+    try {
+      const imported = parseZwoDocument(await file.text(), {
+        onWarning: (w) => warnings.push(w),
+      })
+      setSource(imported)
+      setName(imported.name)
+      setItems(toItems(imported.blocks))
+      setImportMessages([
+        { kind: 'ok', text: `Imported ${file.name}.` },
+        ...warnings.map((w) => ({ kind: 'warn' as const, text: w })),
+      ])
+    } catch (error) {
+      setImportMessages([
+        { kind: 'error', text: `${file.name}: ${error instanceof Error ? error.message : error}` },
+      ])
     }
   }
 
@@ -135,6 +174,16 @@ export function WorkoutEditor({ initial, onSave, onBack }: Props) {
           Save
         </button>
       </div>
+
+      {importMessages.length > 0 && (
+        <ul className="messages">
+          {importMessages.map((m, i) => (
+            <li key={i} className={`message-${m.kind}`}>
+              {m.text}
+            </li>
+          ))}
+        </ul>
+      )}
 
       {items.length > 0 && <PowerProfileChart workout={preview} height={100} />}
 
@@ -238,7 +287,29 @@ export function WorkoutEditor({ initial, onSave, onBack }: Props) {
           </li>
         ))}
         <li className={`blocks-end ${dropIndex === items.length ? 'drop-before' : ''}`}>
-          {items.length === 0 ? 'Drop blocks here' : ''}
+          {canImport ? (
+            <span>
+              Drop blocks here, or{' '}
+              <button className="link" onClick={() => fileInput.current?.click()}>
+                import a .zwo file
+              </button>
+              <input
+                ref={fileInput}
+                type="file"
+                accept=".zwo,application/xml,text/xml"
+                hidden
+                onChange={(e) => {
+                  const file = e.target.files?.[0]
+                  if (file) void importFile(file)
+                  e.target.value = ''
+                }}
+              />
+            </span>
+          ) : items.length === 0 ? (
+            'Drop blocks here'
+          ) : (
+            ''
+          )}
         </li>
       </ol>
     </section>

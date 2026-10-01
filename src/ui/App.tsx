@@ -53,11 +53,6 @@ export function App() {
     saveSettings(next)
   }
 
-  const onImport = async (files: string[]) => {
-    for (const zwo of files) await saveWorkout(zwo)
-    setWorkouts(await listWorkouts())
-  }
-
   const onSaveEditor = async (doc: ZwoDocument, id?: string) => {
     const zwo = serializeZwo(doc)
     if (id) await updateWorkout(id, zwo)
@@ -138,7 +133,6 @@ export function App() {
     screen = (
       <Library
         workouts={settings.showDefaultWorkouts ? workouts : workouts.filter((w) => !w.isDefault)}
-        onImport={onImport}
         onCreate={() => setRoute({ screen: 'editor' })}
         onOpen={(id) => setRoute({ screen: 'detail', id })}
         onDelete={(id) => void onDelete(id)}
