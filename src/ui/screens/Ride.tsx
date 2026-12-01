@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react'
+import { ActivityRecorder, activityFileName, encodeActivity, type Activity } from '../../activity'
 import { log } from '../../logging'
 import { WorkoutRunner } from '../../runner'
+import { saveActivity } from '../../storage/activities'
 import { logRecorder } from '../../storage/logs'
 import { MockTrainer } from '../../trainer/mock-trainer'
 import { formatDuration, type Workout } from '../../workout'
 import { BigMetric } from '../components/BigMetric'
 import { PowerProfileChart } from '../components/PowerProfileChart'
 import { SimulatedRider } from '../components/SimulatedRider'
+import { downloadFile } from '../download'
 import { useHeartRateMonitor } from '../hooks/useHeartRateMonitor'
 import { useRunner } from '../hooks/useRunner'
 import { useTrainer } from '../hooks/useTrainer'
@@ -25,11 +28,31 @@ export function Ride({ workout, ftp, onExit }: Props) {
   const [runner] = useState(
     () => new WorkoutRunner({ workout, trainer: session.trainer, heartRate: hrm.hub, ftp }),
   )
+  const [recorder] = useState(() => new ActivityRecorder(runner, workout.name))
+  const [activity, setActivity] = useState<Activity>()
   useEffect(() => runner.attach(), [runner])
-  return <RideView runner={runner} workout={workout} ftp={ftp} onExit={onExit} />
+  useEffect(
+    () =>
+      recorder.attach((a) => {
+        setActivity(a)
+        saveActivity(a).catch((e: unknown) =>
+          log.log('error', 'ride', 'could not save the activity', String(e)),
+        )
+      }),
+    [recorder],
+  )
+  return (
+    <RideView runner={runner} activity={activity} workout={workout} ftp={ftp} onExit={onExit} />
+  )
 }
 
-function RideView({ runner, workout, ftp, onExit }: Props & { runner: WorkoutRunner }) {
+function RideView({
+  runner,
+  activity,
+  workout,
+  ftp,
+  onExit,
+}: Props & { runner: WorkoutRunner; activity?: Activity }) {
   const s = useRunner(runner)
   const { session, status, ready } = useTrainer()
   const hrm = useHeartRateMonitor()
@@ -203,6 +226,14 @@ function RideView({ runner, workout, ftp, onExit }: Props & { runner: WorkoutRun
         {(s.state === 'finished' || s.state === 'stopped') && (
           <div className="done">
             <p>{s.state === 'finished' ? 'Workout complete. Nice work!' : 'Workout stopped.'}</p>
+            {activity && activity.samples.length > 0 && (
+              <button
+                className="btn btn-secondary btn-large"
+                onClick={() => downloadFile(activityFileName(activity), encodeActivity(activity))}
+              >
+                Download .FIT
+              </button>
+            )}
             <button className="btn btn-primary btn-large" onClick={onExit}>
               Back to workouts
             </button>
